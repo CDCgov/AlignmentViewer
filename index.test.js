@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import alignmentViewer from './index.js';
@@ -83,7 +83,11 @@ function makeCanvasStub() {
   let w = 0;
   let h = 0;
   let ctx = null;
+  const attributes = {};
   return {
+    attributes,
+    setAttribute(name, value) { attributes[name] = String(value); },
+    getAttribute(name) { return name in attributes ? attributes[name] : null; },
     // stub.clampTo mimics browsers falling back to 300x150 for absurd sizes
     get width() { return w; },
     set width(v) { w = stub.clampTo ? stub.clampTo.width : v; },
@@ -126,7 +130,7 @@ async function render(seqs, config) {
 
 const colorsOf = async (seqs, config) => (await render(seqs, config)).ctx.colors;
 
-const A = '#ccff00', C = '#ffff00', G = '#ff9900', T = '#ff6600', W = '#ffffff';
+const A = '#ccff00', C = '#ffff00', G = '#ff9900', T = '#ff6600', W = '#ffffff', GAP = '#cccccc';
 
 // What the cells should look like, one color per pixel
 function expected(cells, cw, ch) {
@@ -156,8 +160,16 @@ describe('alignmentViewer', () => {
       .toEqual(expected([[A, C, G, T], [A, G, W, W], [W, W, W, W]], width, height));
   });
 
-  it('draws characters without a color, including gaps, as ambig', async () => {
-    expect(await colorsOf([{ seq: 'A-N*Gİ￿' }])).toEqual([[A, W, W, W, G, W, W]]);
+  it('draws characters without a color as ambig', async () => {
+    expect(await colorsOf([{ seq: 'ANX*Gİ￿' }])).toEqual([[A, W, W, W, G, W, W]]);
+  });
+
+  it('draws gaps in their own color, distinct from ambiguous bases', async () => {
+    expect(await colorsOf(['A-N-'])).toEqual([[A, GAP, W, GAP]]);
+  });
+
+  it('colors U (RNA) like T', async () => {
+    expect(await colorsOf(['ACGU', 'acgu'])).toEqual([[A, C, G, T], [A, C, G, T]]);
   });
 
   it('accepts strings, objects and a mix', async () => {
@@ -209,8 +221,8 @@ describe('alignmentViewer', () => {
 
   describe('colors', () => {
     it('merges partial overrides with the defaults', async () => {
-      expect(await colorsOf(['ACG-'], { colors: { A: '#123456', ambig: '#000000' } }))
-        .toEqual([['#123456', C, G, '#000000']]);
+      expect(await colorsOf(['ACGN-'], { colors: { A: '#123456', ambig: '#000000' } }))
+        .toEqual([['#123456', C, G, '#000000', GAP]]);
     });
 
     it('supports other alphabets, whatever the key order', async () => {
@@ -224,8 +236,13 @@ describe('alignmentViewer', () => {
 
     it('matches lowercase keys alongside ambig, without changing the colors given', async () => {
       const colors = { a: '#123456', p: '#111111', ambig: '#000000' };
-      expect(await colorsOf(['apC-'], { colors })).toEqual([['#123456', '#111111', C, '#000000']]);
+      expect(await colorsOf(['apCN'], { colors })).toEqual([['#123456', '#111111', C, '#000000']]);
       expect(colors).toEqual({ a: '#123456', p: '#111111', ambig: '#000000' });
+    });
+
+    it('lets the gap and U colors be overridden', async () => {
+      expect(await colorsOf(['-UT'], { colors: { '-': '#000000', u: '#123456' } }))
+        .toEqual([['#000000', '#123456', T]]);
     });
 
     it('ignores undefined colors and null', async () => {
@@ -306,10 +323,64 @@ describe('alignmentViewer', () => {
       ['an invalid color', [['A'], { colors: { C: 'nope' } }], /config\.colors\.C .* nope/],
       ['a null color', [['A'], { colors: { C: null } }], /config\.colors\.C/],
       ['an invalid ambig color', [['A'], { colors: { ambig: '' } }], /config\.colors\.ambig/],
+      ['a label that is not a string', [['A'], { label: 5 }], /config\.label must be a string, but got 5/],
+      ['a null label', [['A'], { label: null }], /config\.label/],
     ])('%s', async (_, args, message) => {
       const promise = alignmentViewer(...args); // must not throw synchronously
       await expect(promise).rejects.toBeInstanceOf(TypeError);
       await expect(promise).rejects.toThrow(message);
+    });
+  });
+
+  describe('accessibility', () => {
+    it('labels the canvas as an image, with its size', async () => {
+      const { canvas } = await render(['ACGT', 'AC', 'A']);
+      expect(canvas.attributes).toEqual({ role: 'img', 'aria-label': 'Sequence alignment of 3 sequences, 4 positions long' });
+    });
+
+    it('uses singular words for one sequence or position', async () => {
+      expect((await render(['A'])).canvas.attributes['aria-label']).toBe('Sequence alignment of 1 sequence, 1 position long');
+      expect((await render([])).canvas.attributes['aria-label']).toBe('Sequence alignment of 0 sequences, 0 positions long');
+    });
+
+    it('takes the label from config.label', async () => {
+      expect((await render(['A'], { label: 'Spike protein' })).canvas.attributes['aria-label']).toBe('Spike protein');
+      expect((await render(['A'], { label: undefined })).canvas.attributes['aria-label']).toMatch(/^Sequence alignment/);
+    });
+  });
+
+  // The library warns once per key per page, and this file shares one copy of it,
+  // so each test uses keys no other test uses.
+  describe('unknown options', () => {
+    let warn;
+    beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => { warn.mockRestore(); });
+
+    it('warns that showID was removed, once, and still draws', async () => {
+      expect(await colorsOf(['AC'], { showID: true })).toEqual([[A, C]]);
+      await render(['AC'], { showID: true });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/config\.showID: it was removed/);
+    });
+
+    it('warns about other unknown options once each', async () => {
+      await render(['A'], { widht: 3, foo: 1 });
+      await render(['A'], { widht: 3 });
+      expect(warn.mock.calls.map((c) => c[0])).toEqual([
+        'alignmentViewer: ignoring config.widht: it is not a known option',
+        'alignmentViewer: ignoring config.foo: it is not a known option',
+      ]);
+    });
+
+    it('warns about color keys longer than one character, other than ambig', async () => {
+      expect(await colorsOf(['A-'], { colors: { gap: '#000000', ambig: '#000000' } })).toEqual([[A, GAP]]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/config\.colors\.gap: keys must be a single character or "ambig"/);
+    });
+
+    it('does not warn about known options', async () => {
+      await render(['A'], { width: 1, height: 1, showChar: false, colors: { A: '#000000' }, label: 'x' });
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

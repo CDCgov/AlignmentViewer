@@ -5,7 +5,7 @@ import './index.js'; // UMD: sets the global
 
 const { alignmentViewer } = globalThis;
 
-const DEFAULTS = { A: '#ccff00', C: '#ffff00', G: '#ff9900', T: '#ff6600', ambig: '#ffffff' };
+const DEFAULTS = { A: '#ccff00', C: '#ffff00', G: '#ff9900', T: '#ff6600', U: '#ff6600', '-': '#cccccc', ambig: '#ffffff' };
 
 // The simplest possible renderer, to compare with: one fillRect per cell
 function reference(seqs, cw, ch, colors = DEFAULTS) {
@@ -33,7 +33,7 @@ function differences(a, b) {
 }
 
 function ragged(n, k) {
-  return generateSequences(n, k, 'ACGTN-').map((s, i) => ({ seq: s.seq.slice(0, k - (i % 7) * 3) }));
+  return generateSequences(n, k, 'ACGTUN-').map((s, i) => ({ seq: s.seq.slice(0, k - (i % 7) * 3) }));
 }
 
 describe('pixels match a reference renderer', () => {
@@ -73,6 +73,12 @@ it('draws characters', async () => {
   expect(differences(
     await alignmentViewer(seqs, { ...size, showChar: true }), await alignmentViewer(seqs, size),
   )).toBeGreaterThan(0);
+});
+
+it('is an image with an accessible name', async () => {
+  const canvas = await alignmentViewer(['ACGT', 'AC']);
+  expect(canvas.getAttribute('role')).toBe('img');
+  expect(canvas.getAttribute('aria-label')).toBe('Sequence alignment of 2 sequences, 4 positions long');
 });
 
 it('rejects invalid colors', async () => {

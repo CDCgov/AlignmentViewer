@@ -29,18 +29,23 @@ See [the Source Code](https://github.com/cdcgov/AlignmentViewer/blob/master/demo
 * `config.width` - OPTIONAL, the width (in pixels) _of each cell_. Please note that this is not the width of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
 * `config.height` - OPTIONAL, the height (in pixels) _of each cell_. Please note that this is not the height of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
 * `config.showChar` - OPTIONAL, should the character be rendered in the cell? Defaults to false. Use with caution, significantly slows down rendering.
-* `config.colors` - OPTIONAL, an object mapping from the nucleotide to the color of the corresponding cell in the output image. Colors you pass are merged over the defaults below. Single-character keys match either case, so `a` and `A` both color `A`. Values are any CSS color; opaque colors draw fastest. Any character without a color, including gaps, is drawn in the `ambig` color. Defaults:
+* `config.colors` - OPTIONAL, an object mapping from the nucleotide to the color of the corresponding cell in the output image. Colors you pass are merged over the defaults below. Single-character keys match either case, so `a` and `A` both color `A`. Values are any CSS color; opaque colors draw fastest. Any character without a color is drawn in the `ambig` color. Gaps (`-`) have a color of their own, so they look different from ambiguous bases such as `N`, and `U` (RNA) is colored like `T`. Defaults:
 ```
 {
   'A': '#ccff00',
   'C': '#ffff00',
   'G': '#ff9900',
   'T': '#ff6600',
+  'U': '#ff6600',
+  '-': '#cccccc',
   'ambig': '#ffffff'
 }
 ```
+* `config.label` - OPTIONAL, the accessible name of the canvas, which has `role="img"` so screen readers can announce it. Defaults to the number of sequences and the longest length, e.g. "Sequence alignment of 4 sequences, 20 positions long".
 
-The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, or an unknown color), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
+Options the function does not recognize (such as `showID`, which was removed) are ignored with a console warning, once per page.
+
+The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, an unknown color, or a `label` that is not a string), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
 
 Fun fact: It's actually alphabet-agnostic, so you can map any character to a color and see it. So you can visualize, say, protein sequences by just setting `config.colors` to an object mapping from the IUPAC 1-letter codes to the desired color.
 

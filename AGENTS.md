@@ -14,7 +14,10 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
 - `config` — optional. `width` (default 1), `height` (default 1) are per-cell pixels
   (not figure size). `showChar` (default false) renders characters — slow, use with care.
   `colors` maps nucleotide → color (defaults: A `#ccff00`, C `#ffff00`, G `#ff9900`,
-  T `#ff6600`, `ambig` `#ffffff`).
+  T and U `#ff6600`, gap `-` `#cccccc`, `ambig` `#ffffff`). `label` (default: sequence
+  count and length) is the canvas's `aria-label`; the canvas has `role="img"`.
+  Unknown options and multi-character color keys are ignored with a `console.warn`,
+  once per key per page.
 - The function returns a Promise, but draws synchronously. Invalid arguments reject
   with a `TypeError`; nothing throws synchronously.
 
