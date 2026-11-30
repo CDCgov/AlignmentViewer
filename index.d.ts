@@ -1,6 +1,6 @@
 /**
- * Draws an alignment on a new canvas. Rejects if an argument is invalid, or if the
- * canvas would exceed the browser's size limits.
+ * Draws an alignment on a new canvas, in a worker if it is large. Rejects if an argument
+ * is invalid, or if the canvas would exceed the browser's size limits.
  */
 declare function alignmentViewer(
   seqs: readonly alignmentViewer.Sequence[],
@@ -32,6 +32,12 @@ declare namespace alignmentViewer {
      * sequences and the longest length, e.g. "Sequence alignment of 4 sequences, 20 positions long".
      */
     label?: string;
+    /**
+     * Draw in a Web Worker, so the page stays responsive. Default: only for about 4 million
+     * pixels or more, or 16,384 characters or more with `showChar`. Wherever a worker cannot
+     * be used, the alignment is drawn on the page's thread instead.
+     */
+    worker?: boolean;
   }
 }
 

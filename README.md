@@ -42,8 +42,17 @@ See [the Source Code](https://github.com/cdcgov/AlignmentViewer/blob/master/demo
 }
 ```
 * `config.label` - OPTIONAL, the accessible name of the canvas, which has `role="img"` so screen readers can announce it. Defaults to the number of sequences and the longest length, e.g. "Sequence alignment of 4 sequences, 20 positions long".
+* `config.worker` - OPTIONAL, whether to draw in a [Web Worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API), so the page stays responsive while a large alignment is drawn. By default, a worker is used for alignments of about 4 million pixels or more, or 16,384 characters or more with `showChar`, where drawing on the page's own thread would take longer than a frame. `true` uses a worker whatever the size, and `false` never does. See [Drawing in a worker](#drawing-in-a-worker).
 
 Options the function does not recognize (such as `showID`, which was removed) are ignored with a console warning, once per page.
+
+### Drawing in a worker
+
+The worker draws the alignment a band of rows at a time and sends each band back to be put on the canvas, so the promise still resolves with an ordinary `<canvas>` that you can draw on or export (e.g. with `toBlob`). The library starts the worker the first time it needs one, from a `blob:` URL, and keeps it for the life of the page.
+
+Whatever prevents a worker, the alignment is drawn on the page's thread instead, with the same result. This includes browsers without workers, a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) that does not allow `blob:` in `worker-src`, and colors that are gradients or patterns. Translucent colors and `showChar` also need [`OffscreenCanvas`](https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas) in the worker.
+
+Some work stays on the page's thread: preparing the sequences, sending them to the worker, and putting the bands on the canvas, which is done all at once to avoid repeated copies of the canvas in some browsers. For the largest alignments, this can still take on the order of 100ms. In a worker, the bands of an alignment wait in memory until they are put on the canvas, which takes up to 256MB more than drawing on the page's thread.
 
 The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, an unknown color, or a `label` that is not a string), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
 
@@ -61,7 +70,7 @@ A big cause of this is the simple fact that MSAViewer _does too much_. I want a 
 
 ## OK, so what *does* this do?
 
-It draws large numbers of enormous sequences [blisteringly fast](https://cdcgov.github.io/AlignmentViewer/benchmark/) using HTML5's [Canvas API](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API). The API is [promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises)-based, but drawing currently happens synchronously on the main thread, so very large alignments will block the page while they render.
+It draws large numbers of enormous sequences [blisteringly fast](https://cdcgov.github.io/AlignmentViewer/benchmark/) using HTML5's [Canvas API](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API). The API is [promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises)-based, and large alignments are drawn in a [worker](#drawing-in-a-worker), so they do not freeze the page while they render.
 
 ## Anything else?
 
