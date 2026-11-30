@@ -222,6 +222,12 @@ describe('alignmentViewer', () => {
       expect(await colorsOf(['Aa'], { colors: { a: '#123456' } })).toEqual([['#123456', '#123456']]);
     });
 
+    it('matches lowercase keys alongside ambig, without changing the colors given', async () => {
+      const colors = { a: '#123456', p: '#111111', ambig: '#000000' };
+      expect(await colorsOf(['apC-'], { colors })).toEqual([['#123456', '#111111', C, '#000000']]);
+      expect(colors).toEqual({ a: '#123456', p: '#111111', ambig: '#000000' });
+    });
+
     it('ignores undefined colors and null', async () => {
       expect(await colorsOf(['AC'], { colors: { A: undefined } })).toEqual([[A, C]]);
       expect(await colorsOf(['AC'], { colors: null })).toEqual([[A, C]]);
