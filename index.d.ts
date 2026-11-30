@@ -8,6 +8,21 @@ declare function alignmentViewer(
 ): Promise<HTMLCanvasElement>;
 
 declare namespace alignmentViewer {
+  /** Colors by character, to pass as `config.colors`. */
+  type Scheme = { readonly [character: string]: string };
+
+  /**
+   * Ready-made colors to pass as `config.colors`. Frozen; spread one to change it.
+   * `colorblind` is for nucleotides; the others are for amino acids.
+   */
+  const schemes: {
+    readonly colorblind: Scheme;
+    readonly taylor: Scheme;
+    readonly clustal: Scheme;
+    readonly zappo: Scheme;
+    readonly hydrophobicity: Scheme;
+  };
+
   /** A sequence, or any object that has one. Other properties are ignored. */
   type Sequence =
     | string

@@ -59,6 +59,8 @@ describe.each([false, true])('pixels match a reference renderer (worker: %s)', (
     ['translucent', { A: 'rgba(255, 0, 0, 0.5)' }],
     ['translucent ambig', { ambig: 'rgba(0, 0, 255, 0.25)' }],
     ['wide gamut', { A: 'oklch(0.7 0.1 200)' }],
+    ['colorblind scheme', alignmentViewer.schemes.colorblind],
+    ['taylor scheme', alignmentViewer.schemes.taylor],
   ])('%s colors', async (_, colors) => {
     const seqs = ragged(20, 60);
     expect(differences(

@@ -279,6 +279,46 @@ describe('alignmentViewer', () => {
     });
   });
 
+  describe('schemes', () => {
+    const { schemes } = alignmentViewer;
+
+    it('has a colorblind-safe nucleotide scheme and four protein schemes', () => {
+      expect(Object.keys(schemes)).toEqual(['colorblind', 'taylor', 'clustal', 'zappo', 'hydrophobicity']);
+    });
+
+    it.each(Object.keys(alignmentViewer.schemes))('%s is frozen, with a plain #rrggbb per character', (name) => {
+      const scheme = schemes[name];
+      expect(Object.isFrozen(scheme)).toBe(true);
+      for (const [key, color] of Object.entries(scheme)) {
+        expect(key).toMatch(/^[A-Z]$/);
+        expect(color).toMatch(/^#[0-9a-f]{6}$/);
+      }
+    });
+
+    it('cannot be changed', () => {
+      expect(Object.isFrozen(schemes)).toBe(true);
+      expect(() => { schemes.taylor.A = '#000000'; }).toThrow(TypeError); // modules are strict
+    });
+
+    it.each(['taylor', 'clustal', 'zappo', 'hydrophobicity'])('%s colors all 20 amino acids, and U white', (name) => {
+      const scheme = schemes[name];
+      for (const residue of 'ACDEFGHIKLMNPQRSTVWY') expect(scheme[residue], residue).toBeDefined();
+      expect(scheme.U).toBe(W);
+    });
+
+    it('draws with a scheme as config.colors, merged over the defaults', async () => {
+      expect(await colorsOf(['MKW-UX'], { colors: schemes.taylor }))
+        .toEqual([['#00ff00', '#6600ff', '#00ccff', GAP, W, W]]);
+      expect(await colorsOf(['acgtu-n'], { colors: schemes.colorblind }))
+        .toEqual([['#009e73', '#0072b2', '#f0e442', '#d55e00', '#d55e00', GAP, W]]);
+    });
+
+    it('can be spread to change a color', async () => {
+      expect(await colorsOf(['IX'], { colors: { ...schemes.hydrophobicity, X: '#000000' } }))
+        .toEqual([['#ff0000', '#000000']]);
+    });
+  });
+
   it('resolves with a 0x0 canvas for an empty list', async () => {
     const { canvas } = await render([]);
     expect([canvas.width, canvas.height]).toEqual([0, 0]);
@@ -447,6 +487,7 @@ describe('alignmentViewer', () => {
       const self = {};
       vm.runInNewContext(source, { self });
       expect(typeof self.alignmentViewer).toBe('function');
+      expect(self.alignmentViewer.schemes.taylor.A).toBe('#ccff00');
     });
 
     it('defines an AMD module', () => {
