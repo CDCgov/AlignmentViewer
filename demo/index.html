@@ -18,7 +18,10 @@ ATCGATCGATCGTACGATCG
 
 	<label for="avwidth">Width:  </label><input type="number" id="avwidth" value="10"><br>
 	<label for="avheight">Height: </label><input type="number" id="avheight" value="10"><br>
-	<label for="showChar">Show Characters?</label><input type="checkbox" id="showChar">
+	<label for="showChar">Show Characters?</label><input type="checkbox" id="showChar"><br>
+	<label for="scheme">Colors: </label><select id="scheme">
+		<option value="">Default</option>
+	</select>
 
 	<div id="alignment-viewer">Output: </div>
 
@@ -29,6 +32,7 @@ ATCGATCGATCGTACGATCG
 		var avwidth = document.getElementById('avwidth');
 		var avheight = document.getElementById('avheight');
 		var showChar = document.getElementById('showChar');
+		var scheme = document.getElementById('scheme');
 		var av = document.getElementById('alignment-viewer');
 
 		function scrapeFASTA(){
@@ -57,6 +61,14 @@ ATCGATCGATCGTACGATCG
 
 		var cache = scrapeFASTA();
 
+		// One option per scheme the library has
+		Object.keys(alignmentViewer.schemes).forEach(function(name){
+			var option = document.createElement('option');
+			option.value = name;
+			option.textContent = name;
+			scheme.append(option);
+		});
+
 		function clearOutput(){
 			av.querySelectorAll('canvas, .error').forEach(function(el){ el.remove(); });
 		}
@@ -65,7 +77,8 @@ ATCGATCGATCGTACGATCG
 			alignmentViewer(cache, {
 				width: 0|avwidth.value,
 				height: 0|avheight.value,
-				showChar: showChar.checked
+				showChar: showChar.checked,
+				colors: alignmentViewer.schemes[scheme.value]
 			}).then(function(canvas){
 				clearOutput();
 				av.append(canvas);
@@ -83,7 +96,7 @@ ATCGATCGATCGTACGATCG
 			update();
 		});
 
-		[avheight, avwidth, showChar].forEach(function(el){
+		[avheight, avwidth, showChar, scheme].forEach(function(el){
 			el.addEventListener('input', update);
 		});
 
