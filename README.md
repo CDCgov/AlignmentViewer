@@ -8,10 +8,10 @@ This repository was created for use by CDC programs to collaborate on public hea
 
 ```{javascript}
 const sequences = [
-  { id: 'derice', seq: 'ACTGACTAGCTAGCTAACTG' },
-  { id: 'sanka', seq: 'GCATCGTAGCTAGCTACGAT' },
-  { id: 'junior', seq: 'CATCGATCGTACGTACGTAG' },
-  { id: 'yul', seq: 'ATCGATCGATCGTACGATCG' }
+  'ACTGACTAGCTAGCTAACTG',
+  'GCATCGTAGCTAGCTACGAT',
+  'CATCGATCGTACGTACGTAG',
+  'ATCGATCGATCGTACGATCG'
 ];
 alignmentViewer(sequences, { width: 10, height: 10 }).then(function(canvas){
   document.body.appendChild(canvas);
@@ -24,12 +24,12 @@ See [the Source Code](https://github.com/cdcgov/AlignmentViewer/blob/master/demo
 ## Syntax
 
 `alignmentViewer(seqs, config)` where:
-* `seqs` - an array of objects, each with a string `seq` property (e.g. `{ id: 'derice', seq: 'ACTG...' }`). Other properties such as `id` are ignored. The objects are not modified. Sequences are drawn case-insensitively, so lowercase works.
+* `seqs` - an array of sequences. Each is a string, or an object with a string `seq` property (e.g. `{ id: 'derice', seq: 'ACTG...' }`). Other properties such as `id` are ignored. The objects are not modified. Sequences are drawn case-insensitively, so lowercase works.
 * `config` - OPTIONAL, an object containing any of the following attributes:
 * `config.width` - OPTIONAL, the width (in pixels) _of each cell_. Please note that this is not the width of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
 * `config.height` - OPTIONAL, the height (in pixels) _of each cell_. Please note that this is not the height of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
 * `config.showChar` - OPTIONAL, should the character be rendered in the cell? Defaults to false. Use with caution, significantly slows down rendering.
-* `config.colors` - OPTIONAL, an object mapping from the nucleotide to the color of the corresponding cell in the output image. Colors you pass are merged over the defaults below, and keys should be uppercase. Any character without a color, including gaps, is drawn in the `ambig` color. Defaults:
+* `config.colors` - OPTIONAL, an object mapping from the nucleotide to the color of the corresponding cell in the output image. Colors you pass are merged over the defaults below. Keys are single characters, in either case. Values are any CSS color; opaque colors draw fastest. Any character without a color, including gaps, is drawn in the `ambig` color. Defaults:
 ```
 {
   'A': '#ccff00',
@@ -40,7 +40,7 @@ See [the Source Code](https://github.com/cdcgov/AlignmentViewer/blob/master/demo
 }
 ```
 
-The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`.
+The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, or an unknown color), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
 
 Fun fact: It's actually alphabet-agnostic, so you can map any character to a color and see it. So you can visualize, say, protein sequences by just setting `config.colors` to an object mapping from the IUPAC 1-letter codes to the desired color.
 

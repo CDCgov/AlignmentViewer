@@ -60,8 +60,11 @@ ATCGATCGATCGTACGATCG
 				height: 0|$('#avheight').val(),
 				showChar: $('#showChar').is(':checked')
 			}).then(function(canvas){
-				av.find('canvas').remove();
+				av.find('canvas, .error').remove();
 				av.append(canvas);
+			}).catch(function(error){
+				av.find('canvas, .error').remove();
+				av.append($('<span class="error">').text(error.message));
 			});
 		}
 

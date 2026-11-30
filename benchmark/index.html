@@ -2,7 +2,7 @@
 <html lang="en">
 
 <head>
-	<title>AlignmentViewer Demo</title>
+	<title>AlignmentViewer Benchmark</title>
 	<style>
 		html, body {
 			padding: 0;
@@ -51,15 +51,37 @@
 			return seqs;
 		}
 
-		function rerun() {
-			let seqs = reroll();
-			let start = Date.now();
-			alignmentViewer(seqs).then(image => {
-				document.getElementById('output').innerHTML = "";
-				document.getElementById('output').append(image);
-				let time = Date.now() - start;
-				document.getElementById('outcome').innerHTML = time + 'ms to generate a ' + seqs.length + ' x ' + seqs[0].seq.length + ' visualization,<br> or roughly ' + (1000000 * time / (seqs.length * seqs[0].seq.length)).toLocaleString() + 'ns per cell';
-			});
+		const WARMUPS = 2, RUNS = 15;
+		let latest = 0;
+
+		function quantile(sorted, q) {
+			return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+		}
+
+		async function rerun() {
+			let id = ++latest; // a newer rerun replaces this one
+			let outcome = document.getElementById('outcome');
+			let output = document.getElementById('output');
+			try {
+				let seqs = reroll(), times = [], image;
+				for (let i = 0; i < WARMUPS + RUNS; i++) {
+					outcome.textContent = 'Run ' + (i + 1) + ' of ' + (WARMUPS + RUNS);
+					await new Promise(resolve => setTimeout(resolve));
+					if (id !== latest) return;
+					let start = performance.now();
+					image = await alignmentViewer(seqs);
+					image.getContext('2d').getImageData(0, 0, 1, 1); // wait for the drawing
+					if (i >= WARMUPS) times.push(performance.now() - start);
+				}
+				times.sort((a, b) => a - b);
+				let median = quantile(times, 0.5);
+				output.replaceChildren(image);
+				outcome.innerText = seqs.length + ' x ' + image.width + ' visualization, ' + RUNS + ' runs:\n' +
+					median.toFixed(1) + 'ms median, ' + quantile(times, 0.95).toFixed(1) + 'ms 95th percentile,\n' +
+					'or roughly ' + (1000000 * median / (seqs.length * image.width)).toFixed(1) + 'ns per cell';
+			} catch (error) {
+				if (id === latest) outcome.textContent = error.message;
+			}
 		}
 
 		document.getElementById('bases').addEventListener('input', rerun);

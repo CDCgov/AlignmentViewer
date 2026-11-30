@@ -1,0 +1,33 @@
+/**
+ * Draws an alignment on a new canvas. Rejects if an argument is invalid, or if the
+ * canvas would exceed the browser's size limits.
+ */
+declare function alignmentViewer(
+  seqs: readonly alignmentViewer.Sequence[],
+  config?: alignmentViewer.Config | null
+): Promise<HTMLCanvasElement>;
+
+declare namespace alignmentViewer {
+  /** A sequence, or any object that has one. Other properties are ignored. */
+  type Sequence =
+    | string
+    | { readonly seq: string }
+    | { readonly seq: string; readonly [property: string]: unknown };
+
+  interface Config {
+    /** Width of each cell, in pixels. Rounded up to a whole pixel. Default: 1. */
+    width?: number | string;
+    /** Height of each cell, in pixels. Rounded up to a whole pixel. Default: 1. */
+    height?: number | string;
+    /** Draw each character in its cell. Slow for large alignments. Default: false. */
+    showChar?: boolean;
+    /**
+     * Cell colors by character (either case), merged over the defaults. `ambig` is
+     * the color of every character that has no color of its own.
+     */
+    colors?: { readonly [character: string]: string | CanvasGradient | CanvasPattern | undefined } | null;
+  }
+}
+
+export = alignmentViewer;
+export as namespace alignmentViewer;
