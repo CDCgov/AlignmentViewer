@@ -528,6 +528,14 @@ describe('alignmentViewer', () => {
       terminate() { this.terminated = true; }
     }
 
+    // Counts differing pixels: toEqual on millions of them takes seconds
+    function differences(a, b) {
+      expect(a.length).toBe(b.length);
+      let count = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++;
+      return count;
+    }
+
     let alignmentViewer;
     beforeEach(() => {
       failure = null;
@@ -560,7 +568,7 @@ describe('alignmentViewer', () => {
       const there = await draw(seqs, { ...config, worker: true });
       expect(workers).toHaveLength(1);
       expect(there.ctx.putImageDataCalls.map((c) => [c.dy, c.h])).toEqual([[0, 512], [512, 512], [1024, 256]]);
-      expect(Array.from(there.ctx.raster)).toEqual(Array.from(here.ctx.raster));
+      expect(differences(there.ctx.raster, here.ctx.raster)).toBe(0);
       expect(bitmaps).toHaveLength(0);
     });
 
@@ -571,7 +579,7 @@ describe('alignmentViewer', () => {
       const there = await draw(seqs, { ...config, worker: true });
       expect(workers[0].jobs[0]).toMatchObject({ showChar: true, colors: { A: 'rgba(1, 2, 3, 0.5)' } });
       expect(there.ctx.drawImageCalls).toBe(3);
-      expect(Array.from(there.ctx.raster)).toEqual(Array.from(here.ctx.raster));
+      expect(differences(there.ctx.raster, here.ctx.raster)).toBe(0);
       expect(bitmaps.map((b) => b.closed)).toEqual([true, true, true]);
     });
 
