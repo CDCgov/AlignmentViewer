@@ -1,0 +1,90 @@
+// Runs in real browsers: npm run test:browser
+import { describe, it, expect } from 'vitest';
+import { generateSequences } from './bench-helpers.js';
+import './index.js'; // UMD: sets the global
+
+const { alignmentViewer } = globalThis;
+
+const DEFAULTS = { A: '#ccff00', C: '#ffff00', G: '#ff9900', T: '#ff6600', ambig: '#ffffff' };
+
+// The simplest possible renderer, to compare with: one fillRect per cell
+function reference(seqs, cw, ch, colors = DEFAULTS) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(...seqs.map((s) => s.seq.length)) * cw;
+  canvas.height = seqs.length * ch;
+  const context = canvas.getContext('2d', { alpha: false });
+  context.fillStyle = colors.ambig;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  seqs.forEach(({ seq }, row) => [...seq].forEach((c, col) => {
+    if (!colors[c]) return;
+    context.fillStyle = colors[c];
+    context.fillRect(col * cw, row * ch, cw, ch);
+  }));
+  return canvas;
+}
+
+// Compares every pixel without printing them all when they differ
+function differences(a, b) {
+  expect([a.width, a.height]).toEqual([b.width, b.height]);
+  const [p, q] = [a, b].map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data);
+  let count = 0;
+  for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) count++;
+  return count;
+}
+
+function ragged(n, k) {
+  return generateSequences(n, k, 'ACGTN-').map((s, i) => ({ seq: s.seq.slice(0, k - (i % 7) * 3) }));
+}
+
+describe('pixels match a reference renderer', () => {
+  it.each([[1, 1], [2, 3], [3, 2], [10, 10], [1, 7], [7, 1]])('%ix%i cells', async (width, height) => {
+    const seqs = ragged(40, 120);
+    expect(differences(await alignmentViewer(seqs, { width, height }), reference(seqs, width, height))).toBe(0);
+  });
+
+  it('several bands', async () => {
+    const seqs = ragged(2500, 2048);
+    expect(differences(await alignmentViewer(seqs), reference(seqs, 1, 1))).toBe(0);
+  });
+
+  it('lowercase strings', async () => {
+    const seqs = ragged(10, 50);
+    const lower = seqs.map((s) => s.seq.toLowerCase());
+    expect(differences(await alignmentViewer(lower), reference(seqs, 1, 1))).toBe(0);
+  });
+
+  it.each([
+    ['named', { A: 'lightgreen', C: 'hsl(120 50% 50%)', G: 'rgb(1, 2, 3)' }],
+    ['translucent', { A: 'rgba(255, 0, 0, 0.5)' }],
+    ['translucent ambig', { ambig: 'rgba(0, 0, 255, 0.25)' }],
+    ['wide gamut', { A: 'oklch(0.7 0.1 200)' }],
+  ])('%s colors', async (_, colors) => {
+    const seqs = ragged(20, 60);
+    expect(differences(
+      await alignmentViewer(seqs, { width: 3, height: 3, colors }),
+      reference(seqs, 3, 3, { ...DEFAULTS, ...colors }),
+    )).toBe(0);
+  });
+});
+
+it('draws characters', async () => {
+  const seqs = ragged(3, 20);
+  const size = { width: 12, height: 12 };
+  expect(differences(
+    await alignmentViewer(seqs, { ...size, showChar: true }), await alignmentViewer(seqs, size),
+  )).toBeGreaterThan(0);
+});
+
+it('rejects invalid colors', async () => {
+  await expect(alignmentViewer(['AC'], { colors: { C: 'nope' } })).rejects.toThrow(/config\.colors\.C/);
+});
+
+it('rejects, rather than resolving with an unusable canvas', async () => {
+  // Beyond the limits of some browsers, but not of others
+  for (const width of [40000, 70000, 10000000, 5000000000]) {
+    const canvas = await alignmentViewer(['A'], { width }).catch((e) => {
+      expect(e.message).toMatch(/canvas limits/);
+    });
+    if (canvas) expect(canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3]).toBe(255);
+  }
+});

@@ -1,14 +1,17 @@
 {
   "name": "alignment-viewer",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "description": "A simple widget for visualizing genetic sequence alignments",
   "main": "index.js",
+  "types": "index.d.ts",
   "scripts": {
     "clean": "rimraf dist/*.min.js",
-    "build": "npm run clean && uglifyjs index.js -o dist/alignment-viewer.min.js",
+    "build": "npm run clean && uglifyjs index.js --compress directives=false --mangle -o dist/alignment-viewer.min.js",
     "start": "http-server",
-    "test": "vitest run",
-    "lint": "eslint ."
+    "test": "vitest run --project unit",
+    "lint": "eslint .",
+    "test:browser": "vitest run --project browser",
+    "bench": "vitest bench --run --project browser --reporter=verbose"
   },
   "repository": {
     "type": "git",
@@ -23,14 +26,17 @@
   "homepage": "https://github.com/CDCgov/AlignmentViewer",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@vitest/browser-playwright": "^5.1.1",
     "eslint": "^10.15.0",
     "http-server": "^14.1.1",
+    "playwright": "^1.65.1",
     "rimraf": "^6.1.4",
     "uglify-js": "^3.19.3",
     "vitest": "^5.1.1"
   },
   "files": [
     "index.js",
+    "index.d.ts",
     "dist/alignment-viewer.min.js",
     "DISCLAIMER.md"
   ]

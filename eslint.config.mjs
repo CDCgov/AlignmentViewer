@@ -18,12 +18,13 @@ export default [
   },
   {
     // Tests, benchmarks and tool config are ES modules run by Node/Vitest.
-    files: ['**/*.mjs', 'index.test.js', 'alignment-viewer.bench.js', 'bench-helpers.js'],
+    files: ['**/*.mjs', 'index.test.js', 'index.browser.test.js', 'alignment-viewer.bench.js', 'bench-helpers.js'],
     languageOptions: {
       sourceType: 'module',
       globals: {
         globalThis: 'readonly',
         URL: 'readonly',
+        process: 'readonly',
         document: 'readonly',
       },
     },
