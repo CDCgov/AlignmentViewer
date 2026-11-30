@@ -21,6 +21,45 @@
     'ambig': '#ffffff'
   };
 
+  // Ready-made colors to pass as config.colors, e.g. { colors: alignmentViewer.schemes.taylor }.
+  // Protein values are from BioJS msa-colorschemes (Apache-2.0), which follow Jalview.
+  // In protein schemes U is white, so it does not take T's color from the defaults.
+  const SCHEMES = deepFreeze({
+    // Okabe-Ito colors. Each pair of bases stays apart under simulated protanopia,
+    // deuteranopia and tritanopia (CIEDE2000 >= 12, Machado et al. 2009).
+    colorblind: { A: '#009e73', C: '#0072b2', G: '#f0e442', T: '#d55e00', U: '#d55e00' },
+    // Taylor, Protein Engineering 10:743-746 (1997). The default nucleotide colors come from it.
+    taylor: {
+      A: '#ccff00', R: '#0000ff', N: '#cc00ff', D: '#ff0000', C: '#ffff00', Q: '#ff00cc', E: '#ff0066',
+      G: '#ff9900', H: '#0066ff', I: '#66ff00', L: '#33ff00', K: '#6600ff', M: '#00ff00', F: '#00ff66',
+      P: '#ffcc00', S: '#ff3300', T: '#ff6600', W: '#00ccff', Y: '#00ffcc', V: '#99ff00', U: '#ffffff'
+    },
+    // Clustal X's colors, by residue alone: Clustal X also leaves unconserved columns white.
+    clustal: {
+      A: '#80a0f0', R: '#f01505', N: '#00ff00', D: '#c048c0', C: '#f08080', Q: '#00ff00', E: '#c048c0',
+      G: '#f09048', H: '#15a4a4', I: '#80a0f0', L: '#80a0f0', K: '#f01505', M: '#80a0f0', F: '#80a0f0',
+      P: '#ffff00', S: '#00ff00', T: '#00ff00', W: '#80a0f0', Y: '#15a4a4', V: '#80a0f0', U: '#ffffff'
+    },
+    // By physicochemical property (Zappo)
+    zappo: {
+      A: '#ffafaf', R: '#6464ff', N: '#00ff00', D: '#ff0000', C: '#ffff00', Q: '#00ff00', E: '#ff0000',
+      G: '#ff00ff', H: '#6464ff', I: '#ffafaf', L: '#ffafaf', K: '#6464ff', M: '#ffafaf', F: '#ffc800',
+      P: '#ff00ff', S: '#00ff00', T: '#00ff00', W: '#ffc800', Y: '#ffc800', V: '#ffafaf', U: '#ffffff'
+    },
+    // Kyte-Doolittle, J Mol Biol 157:105-132 (1982): most hydrophobic red, most hydrophilic blue
+    hydrophobicity: {
+      A: '#ad0052', B: '#0c00f3', C: '#c2003d', D: '#0c00f3', E: '#0c00f3', F: '#cb0034', G: '#6a0095',
+      H: '#1500ea', I: '#ff0000', K: '#0000ff', L: '#ea0015', M: '#b0004f', N: '#0c00f3', P: '#4600b9',
+      Q: '#0c00f3', R: '#0000ff', S: '#5e00a1', T: '#61009e', U: '#ffffff', V: '#f60009', W: '#5b00a4',
+      X: '#680097', Y: '#4f00b0', Z: '#0c00f3'
+    }
+  });
+
+  function deepFreeze(object) {
+    Object.keys(object).forEach(key => Object.freeze(object[key]));
+    return Object.freeze(object);
+  }
+
   const OPTIONS = ['width', 'height', 'showChar', 'colors', 'label', 'worker'];
   const REMOVED_OPTIONS = {
     showID: 'it was removed, and row IDs are not drawn'
@@ -448,5 +487,7 @@
   }
 
   // The executor turns anything render() throws into a rejection
-  return (seqs, config) => new Promise(resolve => resolve(render(seqs, config)));
+  const alignmentViewer = (seqs, config) => new Promise(resolve => resolve(render(seqs, config)));
+  alignmentViewer.schemes = SCHEMES;
+  return alignmentViewer;
 }));

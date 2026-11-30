@@ -56,7 +56,25 @@ Some work stays on the page's thread: preparing the sequences, sending them to t
 
 The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, an unknown color, or a `label` that is not a string), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
 
-Fun fact: It's actually alphabet-agnostic, so you can map any character to a color and see it. So you can visualize, say, protein sequences by just setting `config.colors` to an object mapping from the IUPAC 1-letter codes to the desired color.
+### Color schemes
+
+`alignmentViewer.schemes` has ready-made colors to pass as `config.colors`:
+
+```javascript
+alignmentViewer(proteins, { colors: alignmentViewer.schemes.taylor });
+// Spread a scheme to change some of its colors
+alignmentViewer(proteins, { colors: { ...alignmentViewer.schemes.zappo, X: '#000000' } });
+```
+
+* `colorblind` - nucleotides in [Okabe-Ito](https://jfly.uni-koeln.de/color/) colors, which stay distinct for people with red-green or blue-yellow color blindness. The default colors do not: with protanopia, `A` and `C` look almost the same.
+* `taylor` - amino acids, after [Taylor (1997)](https://doi.org/10.1093/protein/10.7.743). The default nucleotide colors come from this scheme.
+* `clustal` - amino acids in Clustal X's colors. Clustal X also leaves residues white when their column is not conserved enough. This scheme does not, and colors every residue.
+* `zappo` - amino acids by physicochemical property.
+* `hydrophobicity` - amino acids on the Kyte-Doolittle scale, from red (most hydrophobic) to blue (most hydrophilic).
+
+The protein values follow [Jalview](https://www.jalview.org/help/html/colourSchemes/), as published in [BioJS msa-colorschemes](https://github.com/wilzbach/msa-colorschemes) (Apache-2.0). Like any `config.colors`, schemes are merged over the defaults, so gaps and characters they leave out keep the default colors. The protein schemes make `U` white, so it does not take `T`'s color from the nucleotide defaults. The schemes are frozen; spread one to change it.
+
+Fun fact: It's actually alphabet-agnostic, so you can map any character to a color and see it, for any alphabet the schemes do not cover.
 
 ## Isn't this what [MSAViewer](http://msa.biojs.net/) is for?
 

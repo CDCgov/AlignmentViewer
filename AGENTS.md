@@ -17,6 +17,8 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
   T and U `#ff6600`, gap `-` `#cccccc`, `ambig` `#ffffff`). `label` (default: sequence
   count and length) is the canvas's `aria-label`; the canvas has `role="img"`.
   `worker` (default: by size) draws in a Web Worker; see below.
+  `alignmentViewer.schemes` has frozen color objects for `config.colors`: `colorblind`
+  (nucleotides) and `taylor`, `clustal`, `zappo`, `hydrophobicity` (amino acids).
   Unknown options and multi-character color keys are ignored with a `console.warn`,
   once per key per page.
 - The function returns a Promise. Small alignments are drawn synchronously, large ones
