@@ -23,9 +23,15 @@ declare namespace alignmentViewer {
     showChar?: boolean;
     /**
      * Cell colors by character (either case), merged over the defaults. `ambig` is
-     * the color of every character that has no color of its own.
+     * the color of every character that has no color of its own. Other keys longer
+     * than one character are ignored, with a console warning.
      */
     colors?: { readonly [character: string]: string | CanvasGradient | CanvasPattern | undefined } | null;
+    /**
+     * Accessible name for the canvas, which has `role="img"`. Default: the number of
+     * sequences and the longest length, e.g. "Sequence alignment of 4 sequences, 20 positions long".
+     */
+    label?: string;
   }
 }
 

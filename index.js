@@ -16,8 +16,31 @@
     'C': '#ffff00',
     'G': '#ff9900',
     'T': '#ff6600',
+    'U': '#ff6600',
+    '-': '#cccccc',
     'ambig': '#ffffff'
   };
+
+  const OPTIONS = ['width', 'height', 'showChar', 'colors', 'label'];
+  const REMOVED_OPTIONS = {
+    showID: 'it was removed, and row IDs are not drawn'
+  };
+
+  // Each unknown option is reported once per page, not on every render
+  const warned = new Set();
+  function warnOnce(key, message) {
+    if (warned.has(key)) return;
+    warned.add(key);
+    if (typeof console !== 'undefined' && console.warn) console.warn('alignmentViewer: ' + message);
+  }
+
+  function checkOptions(config) {
+    Object.keys(config).forEach(key => {
+      if (OPTIONS.indexOf(key) !== -1) return;
+      const reason = Object.prototype.hasOwnProperty.call(REMOVED_OPTIONS, key) ? REMOVED_OPTIONS[key] : 'it is not a known option';
+      warnOnce('config.' + key, 'ignoring config.' + key + ': ' + reason);
+    });
+  }
 
   // Pixels are drawn in bands of at most this many (or one row of cells, if
   // that is larger), so memory does not grow with the number of sequences.
@@ -58,6 +81,7 @@
       if (colors[key] === undefined) return;
       if (key === 'ambig') merged.ambig = colors[key];
       else if (key.length === 1) merged[key.toUpperCase()] = colors[key];
+      else warnOnce('config.colors.' + key, 'ignoring config.colors.' + key + ': keys must be a single character or "ambig"');
     });
     return merged;
   }
@@ -151,13 +175,27 @@
     });
   }
 
+  // What a screen reader announces, unless config.label replaces it
+  function accessibleLabel(config, n, longest) {
+    if (config.label !== undefined) {
+      if (typeof config.label !== 'string') {
+        throw new TypeError('alignmentViewer: config.label must be a string, but got ' + String(config.label));
+      }
+      return config.label;
+    }
+    return 'Sequence alignment of ' + n + (n === 1 ? ' sequence, ' : ' sequences, ') +
+      longest + (longest === 1 ? ' position long' : ' positions long');
+  }
+
   function render(seqs, config) {
     config = config || {};
+    checkOptions(config);
     const rows = normalizeSequences(seqs);
     const cw = cellSize(config, 'width');
     const ch = cellSize(config, 'height');
     const colors = normalizeColors(config.colors);
     const longest = rows.reduce((max, seq) => Math.max(max, seq.length), 0);
+    const label = accessibleLabel(config, rows.length, longest);
     const width = longest * cw;
     const height = rows.length * ch;
     const unusable = () => new Error('alignmentViewer: cannot create a ' + width + 'x' + height +
@@ -167,6 +205,8 @@
     canvas.width = width;
     canvas.height = height;
     if (canvas.width !== width || canvas.height !== height) throw unusable();
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', label);
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw unusable();
     const resolved = resolveColors(context, colors);

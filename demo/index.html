@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 	<title>AlignmentViewer Demo</title>
-	<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
 	<script src="../dist/alignment-viewer.js"></script>
 </head>
 <body>
@@ -25,10 +24,16 @@ ATCGATCGATCGTACGATCG
 
 	<script type="text/javascript">
 
-	$(function(){
+	(function(){
+		var sample = document.getElementById('sample');
+		var avwidth = document.getElementById('avwidth');
+		var avheight = document.getElementById('avheight');
+		var showChar = document.getElementById('showChar');
+		var av = document.getElementById('alignment-viewer');
+
 		function scrapeFASTA(){
 			var seqs = [], currentSeq = '', currentID = '';
-			$('#sample').val().split(/[\r\n]+/g).forEach((line, i) => {
+			sample.value.split(/[\r\n]+/g).forEach((line, i) => {
 				if(/^\s*$/.test(line)) return;
 				if(line[0] === ">"){
 					if(i > 0) seqs.push({
@@ -50,33 +55,40 @@ ATCGATCGATCGTACGATCG
 			return seqs;
 		}
 
-		var av = $('#alignment-viewer');
-
 		var cache = scrapeFASTA();
+
+		function clearOutput(){
+			av.querySelectorAll('canvas, .error').forEach(function(el){ el.remove(); });
+		}
 
 		function update(){
 			alignmentViewer(cache, {
-				width: 0|$('#avwidth').val(),
-				height: 0|$('#avheight').val(),
-				showChar: $('#showChar').is(':checked')
+				width: 0|avwidth.value,
+				height: 0|avheight.value,
+				showChar: showChar.checked
 			}).then(function(canvas){
-				av.find('canvas, .error').remove();
+				clearOutput();
 				av.append(canvas);
 			}).catch(function(error){
-				av.find('canvas, .error').remove();
-				av.append($('<span class="error">').text(error.message));
+				clearOutput();
+				var span = document.createElement('span');
+				span.className = 'error';
+				span.textContent = error.message;
+				av.append(span);
 			});
 		}
 
-		$('#sample').on('input', function(){
+		sample.addEventListener('input', function(){
 			cache = scrapeFASTA();
 			update();
 		});
 
-		$('#avheight, #avwidth, #showChar').on('input', update);
+		[avheight, avwidth, showChar].forEach(function(el){
+			el.addEventListener('input', update);
+		});
 
 		update();
-	});
+	})();
 	</script>
 </body>
 </html>
