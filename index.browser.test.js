@@ -36,21 +36,22 @@ function ragged(n, k) {
   return generateSequences(n, k, 'ACGTUN-').map((s, i) => ({ seq: s.seq.slice(0, k - (i % 7) * 3) }));
 }
 
-describe('pixels match a reference renderer', () => {
+// The same pixels, whether drawn on this thread or in a worker
+describe.each([false, true])('pixels match a reference renderer (worker: %s)', (worker) => {
   it.each([[1, 1], [2, 3], [3, 2], [10, 10], [1, 7], [7, 1]])('%ix%i cells', async (width, height) => {
     const seqs = ragged(40, 120);
-    expect(differences(await alignmentViewer(seqs, { width, height }), reference(seqs, width, height))).toBe(0);
+    expect(differences(await alignmentViewer(seqs, { width, height, worker }), reference(seqs, width, height))).toBe(0);
   });
 
   it('several bands', async () => {
     const seqs = ragged(2500, 2048);
-    expect(differences(await alignmentViewer(seqs), reference(seqs, 1, 1))).toBe(0);
+    expect(differences(await alignmentViewer(seqs, { worker }), reference(seqs, 1, 1))).toBe(0);
   });
 
   it('lowercase strings', async () => {
     const seqs = ragged(10, 50);
     const lower = seqs.map((s) => s.seq.toLowerCase());
-    expect(differences(await alignmentViewer(lower), reference(seqs, 1, 1))).toBe(0);
+    expect(differences(await alignmentViewer(lower, { worker }), reference(seqs, 1, 1))).toBe(0);
   });
 
   it.each([
@@ -61,7 +62,7 @@ describe('pixels match a reference renderer', () => {
   ])('%s colors', async (_, colors) => {
     const seqs = ragged(20, 60);
     expect(differences(
-      await alignmentViewer(seqs, { width: 3, height: 3, colors }),
+      await alignmentViewer(seqs, { width: 3, height: 3, colors, worker }),
       reference(seqs, 3, 3, { ...DEFAULTS, ...colors }),
     )).toBe(0);
   });
@@ -73,6 +74,79 @@ it('draws characters', async () => {
   expect(differences(
     await alignmentViewer(seqs, { ...size, showChar: true }), await alignmentViewer(seqs, size),
   )).toBeGreaterThan(0);
+});
+
+it('draws the same characters in a worker', async () => {
+  const seqs = ragged(30, 40);
+  const config = { width: 12, height: 12, showChar: true };
+  expect(differences(
+    await alignmentViewer(seqs, { ...config, worker: true }), await alignmentViewer(seqs, { ...config, worker: false }),
+  )).toBe(0);
+});
+
+describe('workers', () => {
+  // Counts jobs sent to the library's worker, and bands it sends back: pixels for
+  // putImageData(image, x, y), as this thread uses the 7-argument form, or bitmaps.
+  // The library keeps one worker for the page, so this patches prototypes.
+  function spyOnWorkers() {
+    const proto = CanvasRenderingContext2D.prototype;
+    const { postMessage } = Worker.prototype;
+    const { drawImage, putImageData } = proto;
+    const spy = { jobs: 0, bands: 0 };
+    Worker.prototype.postMessage = function (...args) { spy.jobs++; return postMessage.apply(this, args); };
+    proto.drawImage = function (...args) {
+      if (args[0] instanceof ImageBitmap) spy.bands++;
+      return drawImage.apply(this, args);
+    };
+    proto.putImageData = function (...args) {
+      if (args.length === 3) spy.bands++;
+      return putImageData.apply(this, args);
+    };
+    spy.restore = () => Object.assign(Worker.prototype, { postMessage }) && Object.assign(proto, { drawImage, putImageData });
+    return spy;
+  }
+
+  it('draws large alignments in a worker, and small ones here', async () => {
+    const spy = spyOnWorkers();
+    try {
+      await alignmentViewer(ragged(10, 50));
+      expect(spy).toMatchObject({ jobs: 0, bands: 0 });
+      await alignmentViewer(ragged(2100, 2100)); // 4.4M pixels: two bands
+      expect(spy).toMatchObject({ jobs: 1, bands: 2 });
+      await alignmentViewer(ragged(2100, 2100), { worker: false });
+      await alignmentViewer(ragged(10, 50), { worker: true });
+      expect(spy).toMatchObject({ jobs: 2, bands: 3 });
+    } finally {
+      spy.restore();
+    }
+  });
+
+  it('draws gradients here even when asked for a worker', async () => {
+    const spy = spyOnWorkers();
+    try {
+      const gradient = document.createElement('canvas').getContext('2d').createLinearGradient(0, 0, 10, 0);
+      gradient.addColorStop(0, 'red');
+      gradient.addColorStop(1, 'blue');
+      const canvas = await alignmentViewer(['AAAA'], { width: 10, height: 10, colors: { A: gradient }, worker: true });
+      expect(spy.jobs).toBe(0);
+      expect(canvas.width).toBe(40);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  it('draws several alignments at once', async () => {
+    const all = [ragged(50, 80), ragged(60, 70), ragged(70, 60)];
+    const canvases = await Promise.all(all.map((seqs) => alignmentViewer(seqs, { width: 2, height: 2, worker: true })));
+    canvases.forEach((canvas, i) => expect(differences(canvas, reference(all[i], 2, 2))).toBe(0));
+  });
+
+  it('gives back an ordinary canvas, which can still be drawn on and exported', async () => {
+    const canvas = await alignmentViewer(ragged(10, 50), { worker: true });
+    canvas.getContext('2d').fillRect(0, 0, 1, 1);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    expect(blob.type).toBe('image/png');
+  });
 });
 
 it('is an image with an accessible name', async () => {

@@ -16,10 +16,11 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
   `colors` maps nucleotide → color (defaults: A `#ccff00`, C `#ffff00`, G `#ff9900`,
   T and U `#ff6600`, gap `-` `#cccccc`, `ambig` `#ffffff`). `label` (default: sequence
   count and length) is the canvas's `aria-label`; the canvas has `role="img"`.
+  `worker` (default: by size) draws in a Web Worker; see below.
   Unknown options and multi-character color keys are ignored with a `console.warn`,
   once per key per page.
-- The function returns a Promise, but draws synchronously. Invalid arguments reject
-  with a `TypeError`; nothing throws synchronously.
+- The function returns a Promise. Small alignments are drawn synchronously, large ones
+  in a worker. Invalid arguments reject with a `TypeError`; nothing throws synchronously.
 
 ## Repository layout
 
@@ -56,9 +57,16 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
 - Cells and canvas both use `Math.ceil(width)`/`Math.ceil(height)`; canvas size is
   `longest * ceil(width)` by `n * ceil(height)`.
 - The promise rejects when the canvas is unusable (exceeds browser limits). Large
-  canvases are checked with a one-pixel readback; small ones are not.
+  canvases are checked by filling and reading back one pixel; small ones are not.
 - Opaque colors are drawn by writing `ImageData` in bands (bounded memory); if any color
   is not plain `#rrggbb` once resolved, everything is drawn with `fillRect` instead.
+- All drawing code is inside `painter()`, whose source (`'(' + painter + ')()'`) also runs
+  as a `blob:` Worker. It must not reference anything outside itself; the unit tests run
+  the worker source from both `index.js` and the minified build to catch this.
+- The worker sends bands back as pixels (opaque colors) or `ImageBitmap`s (translucent
+  colors, `showChar`), and the main thread puts them on the canvas together at the end
+  (WebKit copies the whole canvas on each later-task write). Any worker failure falls
+  back to drawing on the main thread, so results never depend on worker support.
 - Resolve colors by reading `fillStyle` back, never `getImageData`: privacy browsers
   distort pixel readback.
 - Browser-only (`document`, Canvas 2D). Do not add Node-only APIs.

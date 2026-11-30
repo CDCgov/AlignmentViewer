@@ -44,7 +44,7 @@ class Fake2DContext {
     return { width, height, data: new Uint8ClampedArray(width * height * 4) };
   }
 
-  putImageData(image, dx, dy, sx, sy, w, h) {
+  putImageData(image, dx, dy, sx = 0, sy = 0, w = image.width, h = image.height) {
     this.putImageDataCalls.push({ dx, dy, sx, sy, w, h });
     const source = new Uint32Array(image.data.buffer);
     for (let y = 0; y < h; y++) {
@@ -61,6 +61,19 @@ class Fake2DContext {
     for (let r = y; r < y + h; r++) {
       const row = r * this.canvas.width;
       this.raster.fill(pixel, row + x, row + x + w);
+    }
+  }
+
+  clearRect(x, y, w, h) {
+    for (let r = y; r < y + h; r++) this.raster.fill(0, r * this.canvas.width + x, r * this.canvas.width + x + w);
+  }
+
+  // Only the 9-argument form, from a FakeBitmap
+  drawImage(bitmap, sx, sy, sw, sh, dx, dy) {
+    this.drawImageCalls = (this.drawImageCalls || 0) + 1;
+    for (let y = 0; y < sh; y++) {
+      const from = (sy + y) * bitmap.width + sx;
+      this.raster.set(bitmap.raster.subarray(from, from + sw), (dy + y) * this.canvas.width + dx);
     }
   }
 
@@ -325,6 +338,8 @@ describe('alignmentViewer', () => {
       ['an invalid ambig color', [['A'], { colors: { ambig: '' } }], /config\.colors\.ambig/],
       ['a label that is not a string', [['A'], { label: 5 }], /config\.label must be a string, but got 5/],
       ['a null label', [['A'], { label: null }], /config\.label/],
+      ['a worker that is not a boolean', [['A'], { worker: 'yes' }], /config\.worker must be a boolean, but got yes/],
+      ['a worker on an empty canvas', [[], { worker: 1 }], /config\.worker/],
     ])('%s', async (_, args, message) => {
       const promise = alignmentViewer(...args); // must not throw synchronously
       await expect(promise).rejects.toBeInstanceOf(TypeError);
@@ -379,7 +394,7 @@ describe('alignmentViewer', () => {
     });
 
     it('does not warn about known options', async () => {
-      await render(['A'], { width: 1, height: 1, showChar: false, colors: { A: '#000000' }, label: 'x' });
+      await render(['A'], { width: 1, height: 1, showChar: false, colors: { A: '#000000' }, label: 'x', worker: false });
       expect(warn).not.toHaveBeenCalled();
     });
   });
@@ -448,6 +463,177 @@ describe('alignmentViewer', () => {
       const module = { exports: {} };
       vm.runInNewContext(source, { module });
       expect(typeof module.exports).toBe('function');
+    });
+  });
+
+  // A fresh copy of the library per test, in a page with a fake Worker that runs the
+  // worker's source in its own context. Real workers: index.browser.test.js
+  describe.each(['./index.js', './dist/alignment-viewer.min.js'])('%s in a worker', (file) => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+
+    class FakeBitmap {
+      constructor(context) {
+        Object.assign(this, { width: context.canvas.width, height: context.canvas.height, raster: context.raster.slice() });
+        this.closed = false;
+      }
+      close() { this.closed = true; }
+    }
+
+    // How the fake worker should fail, if at all
+    let failure;
+    let workers;
+    let bitmaps;
+
+    function offscreenCanvas(width, height) {
+      const canvas = { width, height, context: null };
+      canvas.getContext = () => (canvas.context = canvas.context || new Fake2DContext(canvas));
+      canvas.transferToImageBitmap = () => {
+        const bitmap = new FakeBitmap(canvas.context);
+        bitmaps.push(bitmap);
+        canvas.context.raster.fill(0);
+        return bitmap;
+      };
+      return canvas;
+    }
+
+    const blobs = new Map();
+    class FakeWorker {
+      constructor(url) {
+        if (failure === 'construct') throw new Error('SecurityError: blocked by Content-Security-Policy');
+        workers.push(this);
+        this.jobs = [];
+        if (failure === 'load') {
+          setTimeout(() => this.onerror({ message: 'blocked' }));
+          return;
+        }
+        this.scope = {
+          postMessage: (data) => setTimeout(() => this.onmessage && this.onmessage({ data })),
+        };
+        const globals = { self: this.scope };
+        if (failure !== 'no OffscreenCanvas') {
+          globals.OffscreenCanvas = function (w, h) {
+            if (failure === 'job' && w === 13) throw new Error('out of memory');
+            return offscreenCanvas(w, h);
+          };
+        }
+        vm.runInNewContext(blobs.get(url), globals);
+      }
+      postMessage(job) {
+        this.jobs.push(job);
+        if (this.scope) {
+          const data = structuredClone(job);
+          setTimeout(() => this.scope.onmessage({ data }));
+        }
+      }
+      terminate() { this.terminated = true; }
+    }
+
+    let alignmentViewer;
+    beforeEach(() => {
+      failure = null;
+      workers = [];
+      bitmaps = [];
+      const page = {
+        document: globalThis.document,
+        Worker: FakeWorker,
+        OffscreenCanvas: offscreenCanvas,
+        ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } },
+        Blob: class { constructor(parts) { this.text = parts.join(''); } },
+        URL: { createObjectURL: (blob) => { const url = 'blob:' + blobs.size; blobs.set(url, blob.text); return url; } },
+        self: {},
+        console,
+      };
+      vm.runInNewContext(source, page);
+      alignmentViewer = page.self.alignmentViewer;
+    });
+
+    async function draw(seqs, config) {
+      const canvas = await alignmentViewer(seqs, config);
+      return { canvas, ctx: canvas.getContext('2d') };
+    }
+
+    it('draws the same pixels as this thread, sending them back a band at a time', async () => {
+      // 8192 x 64 pixels per row of cells: 8 rows per band, so 8 + 8 + 4
+      const seqs = Array.from({ length: 20 }, (_, i) => 'ACGT'[i % 4] + 'GA'[i % 2]);
+      const config = { width: 4096, height: 64 };
+      const here = await draw(seqs, { ...config, worker: false });
+      const there = await draw(seqs, { ...config, worker: true });
+      expect(workers).toHaveLength(1);
+      expect(there.ctx.putImageDataCalls.map((c) => [c.dy, c.h])).toEqual([[0, 512], [512, 512], [1024, 256]]);
+      expect(Array.from(there.ctx.raster)).toEqual(Array.from(here.ctx.raster));
+      expect(bitmaps).toHaveLength(0);
+    });
+
+    it('draws translucent colors and characters on an OffscreenCanvas, sent back as bitmaps', async () => {
+      const config = { width: 4096, height: 64, showChar: true, colors: { A: 'rgba(1, 2, 3, 0.5)' } };
+      const seqs = Array.from({ length: 20 }, (_, i) => 'ACGT'[i % 4] + 'GA'[i % 2]);
+      const here = await draw(seqs, { ...config, worker: false });
+      const there = await draw(seqs, { ...config, worker: true });
+      expect(workers[0].jobs[0]).toMatchObject({ showChar: true, colors: { A: 'rgba(1, 2, 3, 0.5)' } });
+      expect(there.ctx.drawImageCalls).toBe(3);
+      expect(Array.from(there.ctx.raster)).toEqual(Array.from(here.ctx.raster));
+      expect(bitmaps.map((b) => b.closed)).toEqual([true, true, true]);
+    });
+
+    it('chooses by size when not told', async () => {
+      await draw(['ACGT']);
+      await draw(['A'], { width: 4096, height: 1023 });
+      expect(workers).toHaveLength(0);
+      await draw(['A'], { width: 4096, height: 1024 });
+      await draw(Array(127).fill('ACGT'.repeat(32)), { showChar: true });
+      expect(workers).toHaveLength(1);
+      expect(workers[0].jobs).toHaveLength(1);
+      await draw(Array(128).fill('ACGT'.repeat(32)), { showChar: true });
+      expect(workers).toHaveLength(1);
+      expect(workers[0].jobs).toHaveLength(2);
+    });
+
+    it('starts one worker, and keeps it for several jobs at once', async () => {
+      const results = await Promise.all(['AC', 'GT', 'TT'].map((seq) => draw([seq], { worker: true })));
+      expect(results.map(({ ctx }) => ctx.colors)).toEqual([[[A, C]], [[G, T]], [[T, T]]]);
+      expect(workers).toHaveLength(1);
+      expect(workers[0].jobs.map((job) => job.id)).toEqual([1, 2, 3]);
+    });
+
+    it('draws here if a worker cannot be started', async () => {
+      failure = 'construct';
+      expect((await draw(['AC'], { worker: true })).ctx.colors).toEqual([[A, C]]);
+    });
+
+    it('draws here, from then on, if the worker fails to load', async () => {
+      failure = 'load';
+      const results = await Promise.all([draw(['AC'], { worker: true }), draw(['GT'], { worker: true })]);
+      expect(results.map(({ ctx }) => ctx.colors)).toEqual([[[A, C]], [[G, T]]]);
+      expect(workers[0].terminated).toBe(true);
+      expect((await draw(['TG'], { worker: true })).ctx.colors).toEqual([[T, G]]);
+      expect(workers).toHaveLength(1);
+    });
+
+    it('draws on a canvas here, from then on, if the worker has no OffscreenCanvas', async () => {
+      failure = 'no OffscreenCanvas';
+      expect((await draw(['AC'], { worker: true, colors: { G: 'rgba(1, 2, 3, 0.5)' } })).ctx.colors).toEqual([[A, C]]);
+      await draw(['AC'], { worker: true, showChar: true });
+      expect(workers[0].jobs).toHaveLength(1);
+      // Opaque pixels need no canvas there
+      expect((await draw(['GT'], { worker: true })).ctx.colors).toEqual([[G, T]]);
+      expect(workers[0].jobs).toHaveLength(2);
+      expect(workers[0].terminated).toBeUndefined();
+    });
+
+    it('draws one job here if it fails in the worker, and keeps the worker', async () => {
+      failure = 'job';
+      const { ctx } = await draw(['A'], { width: 13, showChar: true, worker: true });
+      expect(ctx.colors).toEqual([Array(13).fill(A)]);
+      expect(ctx.fillTextCalls).toHaveLength(1);
+      expect((await draw(['GT'], { worker: true, showChar: true })).ctx.colors).toEqual([[G, T]]);
+      expect(workers[0].terminated).toBeUndefined();
+      expect(workers[0].jobs).toHaveLength(2);
+    });
+
+    it('draws here when there is no Worker', async () => {
+      const page = { document: globalThis.document, self: {}, console };
+      vm.runInNewContext(source, page);
+      expect((await page.self.alignmentViewer(['AC'], { worker: true })).getContext('2d').colors).toEqual([[A, C]]);
     });
   });
 });

@@ -12,11 +12,15 @@ const CASES = [
   { n: 200, k: 1000, size: 10 },
 ];
 
+// Total time, here and in a worker. A worker takes longer, but keeps the page responsive.
 for (const { n, k, size } of CASES) {
-  test(`${n} x ${k} at ${size}px`, async ({ bench }) => {
-    const seqs = generateSequences(n, k); // not timed
-    await bench('alignmentViewer', async () => {
-      flush(await globalThis.alignmentViewer(seqs, { width: size, height: size }));
-    }).run();
-  });
+  for (const worker of [false, true]) {
+    test(`${n} x ${k} at ${size}px, worker: ${worker}`, async ({ bench }) => {
+      const seqs = generateSequences(n, k); // not timed
+      await globalThis.alignmentViewer(['A'], { worker }); // start the worker, untimed
+      await bench('alignmentViewer', async () => {
+        flush(await globalThis.alignmentViewer(seqs, { width: size, height: size, worker }));
+      }).run();
+    });
+  }
 }
