@@ -34,6 +34,16 @@ declare namespace alignmentViewer {
     width?: number | string;
     /** Height of each cell, in pixels. Rounded up to a whole pixel. Default: 1. */
     height?: number | string;
+    /**
+     * First column to draw, 0-based. With `end`, draws part of the alignment, e.g. to split
+     * one that exceeds the browser's canvas size limits across several canvases. Default: 0.
+     */
+    start?: number | string;
+    /**
+     * Column after the last one to draw (exclusive), at least `start`. The canvas is
+     * `(end - start) * ceil(width)` pixels wide. Default: the longest sequence's length.
+     */
+    end?: number | string;
     /** Draw each character in its cell. Slow for large alignments. Default: false. */
     showChar?: boolean;
     /**

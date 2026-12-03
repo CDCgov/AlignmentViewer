@@ -206,6 +206,45 @@ describe('alignmentViewer', () => {
     expect(await colorsOf(['AG'], null)).toEqual([[A, G]]);
   });
 
+  describe('column range', () => {
+    it('draws only the columns from start up to end', async () => {
+      const { canvas, ctx } = await render(['ACGTA', 'GT'], { start: 1, end: 4, width: 2 });
+      expect([canvas.width, canvas.height]).toEqual([6, 2]);
+      expect(ctx.colors).toEqual(expected([[C, G, T], [T, W, W]], 2, 1));
+    });
+
+    it('draws from start to the end of the longest sequence by default', async () => {
+      expect(await colorsOf(['ACGT', 'GA'], { start: 2 })).toEqual([[G, T], [W, W]]);
+      expect(await colorsOf(['ACGT', 'GA'], { end: 2 })).toEqual([[A, C], [G, A]]);
+    });
+
+    it('splits an alignment into canvases that join up', async () => {
+      const seqs = ['ACGTACG', 'TTGA'];
+      const parts = [];
+      for (const [start, end] of [[0, 3], [3, 6], [6, 7]]) parts.push(await colorsOf(seqs, { start, end }));
+      const whole = await colorsOf(seqs);
+      expect(parts.reduce((joined, part) => joined.map((row, r) => row.concat(part[r])))).toEqual(whole);
+    });
+
+    it('draws characters from the range only', async () => {
+      const { ctx } = await render(['ACGT'], { start: 1, end: 3, width: 10, height: 10, showChar: true });
+      expect(ctx.fillTextCalls.map((c) => [c.text, c.x])).toEqual([['C', 5], ['G', 15]]);
+    });
+
+    it('accepts numeric strings, an empty range, and a range past the sequences', async () => {
+      expect(await colorsOf(['ACGT'], { start: '1', end: '2' })).toEqual([[C]]);
+      expect((await render(['ACGT'], { start: 2, end: 2 })).canvas.width).toBe(0);
+      expect(await colorsOf(['AC'], { start: 1, end: 4 })).toEqual([[C, W, W]]);
+    });
+
+    it('does not warn about start and end', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await render(['ACGT'], { start: 1, end: 3 });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+
   it('draws every row when there are several bands, with bounded memory', async () => {
     // 8192 x 64 pixels per row of cells: 8 rows per band, so 8 + 8 + 4
     const seqs = Array.from({ length: 20 }, (_, i) => 'ACGT'[i % 4]);
@@ -380,6 +419,11 @@ describe('alignmentViewer', () => {
       ['a null label', [['A'], { label: null }], /config\.label/],
       ['a worker that is not a boolean', [['A'], { worker: 'yes' }], /config\.worker must be a boolean, but got yes/],
       ['a worker on an empty canvas', [[], { worker: 1 }], /config\.worker/],
+      ['a negative start', [['A'], { start: -1 }], /config\.start must be a whole number of 0 or more, but got -1/],
+      ['a fractional end', [['AC'], { end: 1.5 }], /config\.end .* got 1\.5/],
+      ['a blank start', [['A'], { start: '' }], /config\.start/],
+      ['a null end', [['A'], { end: null }], /config\.end .* got null/],
+      ['an end before start', [['ACGT'], { start: 3, end: 1 }], /config\.end \(1\) must not be less than config\.start \(3\)/],
     ])('%s', async (_, args, message) => {
       const promise = alignmentViewer(...args); // must not throw synchronously
       await expect(promise).rejects.toBeInstanceOf(TypeError);
