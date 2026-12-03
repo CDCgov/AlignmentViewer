@@ -60,7 +60,7 @@
     return Object.freeze(object);
   }
 
-  const OPTIONS = ['width', 'height', 'showChar', 'colors', 'label', 'worker'];
+  const OPTIONS = ['width', 'height', 'start', 'end', 'showChar', 'colors', 'label', 'worker'];
   const REMOVED_OPTIONS = {
     showID: 'it was removed, and row IDs are not drawn'
   };
@@ -107,6 +107,28 @@
       throw new TypeError('alignmentViewer: config.' + name + ' must be a positive number, but got ' + String(value));
     }
     return size;
+  }
+
+  // A 0-based column index. Numeric strings (e.g. from an <input>) are accepted.
+  function columnIndex(config, name, fallback) {
+    const value = config[name];
+    if (value === undefined) return fallback;
+    const blank = typeof value === 'string' && value.trim() === '';
+    const index = !blank && (typeof value === 'number' || typeof value === 'string') ? Number(value) : NaN;
+    if (!Number.isInteger(index) || index < 0) {
+      throw new TypeError('alignmentViewer: config.' + name + ' must be a whole number of 0 or more, but got ' + String(value));
+    }
+    return index;
+  }
+
+  // The columns to draw, [start, end). By default, all of them.
+  function columnRange(config, longest) {
+    const start = columnIndex(config, 'start', 0);
+    const end = columnIndex(config, 'end', Math.max(start, longest));
+    if (end < start) {
+      throw new TypeError('alignmentViewer: config.end (' + end + ') must not be less than config.start (' + start + ')');
+    }
+    return { start, end };
   }
 
   // Merges colors over the defaults. Single-character keys match either case.
@@ -447,9 +469,10 @@
     const ch = cellSize(config, 'height');
     const colors = normalizeColors(config.colors);
     const longest = rows.reduce((max, seq) => Math.max(max, seq.length), 0);
+    const { start, end } = columnRange(config, longest);
     const label = accessibleLabel(config, rows.length, longest);
     const inWorker = workerOption(config);
-    const width = longest * cw;
+    const width = (end - start) * cw;
     const height = rows.length * ch;
     const unusable = () => new Error('alignmentViewer: cannot create a ' + width + 'x' + height +
       " canvas (exceeds this browser's canvas limits)");
@@ -480,7 +503,8 @@
       if (!px[0] && !px[1] && !px[2] && !px[3]) throw unusable();
     }
 
-    const job = { rows, colors: resolved, width, cw, ch, showChar: !!config.showChar };
+    const drawn = start === 0 && end >= longest ? rows : rows.map(seq => seq.slice(start, end));
+    const job = { rows: drawn, colors: resolved, width, cw, ch, showChar: !!config.showChar };
     if (useWorker(inWorker, job)) return drawInWorker(job, context).then(() => canvas);
     drawHere(job, context);
     return canvas;

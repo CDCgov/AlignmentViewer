@@ -28,6 +28,7 @@ See [the Source Code](https://github.com/cdcgov/AlignmentViewer/blob/master/demo
 * `config` - OPTIONAL, an object containing any of the following attributes:
 * `config.width` - OPTIONAL, the width (in pixels) _of each cell_. Please note that this is not the width of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
 * `config.height` - OPTIONAL, the height (in pixels) _of each cell_. Please note that this is not the height of the output figure. Defaults to 1. Fractional values are rounded up to whole pixels.
+* `config.start` and `config.end` - OPTIONAL, the range of columns to draw: 0-based, `start` included and `end` excluded. They default to 0 and the length of the longest sequence, so the whole alignment is drawn. The canvas is then `end - start` cells wide. Use them to split an alignment that is too long for one canvas across several, or to draw only the part of it in view.
 * `config.showChar` - OPTIONAL, should the character be rendered in the cell? Defaults to false. Use with caution, significantly slows down rendering.
 * `config.colors` - OPTIONAL, an object mapping from the nucleotide to the color of the corresponding cell in the output image. Colors you pass are merged over the defaults below. Single-character keys match either case, so `a` and `A` both color `A`. Values are any CSS color; opaque colors draw fastest. Any character without a color is drawn in the `ambig` color. Gaps (`-`) have a color of their own, so they look different from ambiguous bases such as `N`, and `U` (RNA) is colored like `T`. Defaults:
 ```
@@ -54,7 +55,7 @@ Whatever prevents a worker, the alignment is drawn on the page's thread instead,
 
 Some work stays on the page's thread: preparing the sequences, sending them to the worker, and putting the bands on the canvas, which is done all at once to avoid repeated copies of the canvas in some browsers. For the largest alignments, this can still take on the order of 100ms. In a worker, the bands of an alignment wait in memory until they are put on the canvas, which takes up to 256MB more than drawing on the page's thread.
 
-The canvas is the longest sequence length times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, an unknown color, or a `label` that is not a string), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`. An empty array gives an empty canvas. TypeScript definitions are included.
+The canvas is the longest sequence length (or `end - start`, with a column range) times the (rounded-up) cell width, by the number of sequences times the (rounded-up) cell height. The function returns a Promise for the canvas element. It rejects with a TypeError if an argument is invalid (such as a cell size that is not a positive number, an unknown color, or a `label` that is not a string), and with an Error if the requested canvas exceeds the browser's canvas size limits, so for very long sequences use a smaller `width`, or draw them in column ranges with `start` and `end`. An empty array gives an empty canvas. TypeScript definitions are included.
 
 ### Color schemes
 

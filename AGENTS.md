@@ -12,7 +12,8 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
 - `seqs` — array of strings, or objects with a string `seq` property (e.g. `{ id, seq: 'ACTG...' }`).
   Input objects are never mutated; sequences are uppercased into a local copy.
 - `config` — optional. `width` (default 1), `height` (default 1) are per-cell pixels
-  (not figure size). `showChar` (default false) renders characters — slow, use with care.
+  (not figure size). `start` (default 0) and `end` (default: the longest length, exclusive)
+  pick the columns to draw. `showChar` (default false) renders characters — slow, use with care.
   `colors` maps nucleotide → color (defaults: A `#ccff00`, C `#ffff00`, G `#ff9900`,
   T and U `#ff6600`, gap `-` `#cccccc`, `ambig` `#ffffff`). `label` (default: sequence
   count and length) is the canvas's `aria-label`; the canvas has `role="img"`.
@@ -57,7 +58,7 @@ alignmentViewer(seqs, config).then(canvas => document.body.appendChild(canvas));
 ## Conventions & gotchas
 
 - Cells and canvas both use `Math.ceil(width)`/`Math.ceil(height)`; canvas size is
-  `longest * ceil(width)` by `n * ceil(height)`.
+  `(end - start) * ceil(width)` (by default `longest * ceil(width)`) by `n * ceil(height)`.
 - The promise rejects when the canvas is unusable (exceeds browser limits). Large
   canvases are checked by filling and reading back one pixel; small ones are not.
 - Opaque colors are drawn by writing `ImageData` in bands (bounded memory); if any color
